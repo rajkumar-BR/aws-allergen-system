@@ -205,97 +205,203 @@ terraform apply
 At the end you will see outputs like:
 
 ```
-amplify_app_url     = "https://main.d1abc23.amplifyapp.com"
-api_gateway_endpoint = "https://xyz.execute-api.us-east-1.amazonaws.com/dev"
-cognito_user_pool_id = "us-east-1_XXXXXXX"
+amplify_app_url      = "https://main.djbq9mcy2jga8.amplifyapp.com"
+api_gateway_endpoint = "https://jnyhjykqqa.execute-api.us-east-1.amazonaws.com/dev"
+cognito_user_pool_id = "us-east-1_VDKbY5WJW"
 menu_uploads_bucket  = "allergen-system-menu-uploads-dev-123456789"
-peal_documents_bucket = "allergen-system-peal-docs-dev-123456789"
-bedrock_knowledge_base_id = "XXXXXXXX"
 ```
 
 **Copy the `amplify_app_url` — this is your live website.**
 
 ---
 
-### Step 6 — Update Cognito Callback URLs
+### Step 6 — Push Code to GitHub (triggers Amplify build)
 
-Now that you have your real Amplify URL, update the Cognito config:
-
-1. Open `terraform/terraform.tfvars`
-2. Replace the localhost URLs:
-
-```hcl
-cognito_callback_urls   = ["https://main.d1abc23.amplifyapp.com/callback"]
-cognito_logout_urls     = ["https://main.d1abc23.amplifyapp.com"]
-amplify_allowed_origins = ["https://main.d1abc23.amplifyapp.com"]
-```
-
-3. Re-apply Terraform:
+> ⚠️ Before pushing, make sure `terraform/terraform.tfvars` is in `.gitignore`.
+> It contains your GitHub token. Run `git check-ignore terraform/terraform.tfvars`
+> — it must print the filename back. If it doesn't, do not push.
 
 ```bash
-terraform apply
-```
-
----
-
-### Step 7 — Upload PEAL Compliance Documents
-
-The Bedrock Knowledge Base needs NZ PEAL/FSANZ documents to check compliance.
-
-```bash
-# Download FSANZ Standard 1.2.3 from the official website, then upload:
-aws s3 cp your-peal-document.pdf s3://$(terraform output -raw peal_documents_bucket)/
-
-# Sync the Knowledge Base to index the documents
+# From the project root
 cd ..
-chmod +x scripts/sync_knowledge_base.sh
-./scripts/sync_knowledge_base.sh
+
+# Initialise git (skip if already done)
+git init
+git branch -M main
+
+# Verify no secrets are staged
+git check-ignore terraform/terraform.tfvars terraform/terraform.tfstate
+# Both lines must be printed back — if not, stop and check .gitignore
+
+# Stage and commit
+git add .
+git commit -m "Initial project — allergen compliance system"
+
+# Push
+git remote add origin https://github.com/YOUR_USERNAME/aws-allergen-system.git
+git push -u origin main
 ```
 
-> **Note:** The system works without PEAL documents — allergen extraction still runs,
-> but the RAG compliance cross-check will be skipped.
+Amplify detects the push automatically and starts building.
 
 ---
 
-### Step 8 — Create Your First User
+### Step 7 — Watch the Amplify Build
 
+Open the AWS Console and watch the build in real time:
+
+```
+https://us-east-1.console.aws.amazon.com/amplify/home
+```
+
+Click **allergen-system-dev → main branch → the running build**
+
+Build stages:
+```
+Provision  →  Build  →  Deploy  →  Verify
+  ~30s         ~2min     ~30s       ~30s
+```
+
+Total: ~3–5 minutes. When all four stages show ✅ green, your app is live.
+
+If the build fails, click **View build logs** — most common cause is a missing
+`REACT_APP_*` environment variable. The Terraform `amplify` module injects these
+automatically, but if Amplify was created before the API Gateway existed, run:
+
+```bash
+cd terraform
+terraform apply   # re-syncs all env vars into Amplify
+```
+
+---
+
+### Step 8 — Create Your First Login User
+
+```bash
+# Use your real email
+aws cognito-idp admin-create-user \
+  --user-pool-id us-east-1_VDKbY5WJW \
+  --username your-email@aut.ac.nz \
+  --temporary-password TempPass123! \
+  --user-attributes \
+      Name=email,Value=your-email@aut.ac.nz \
+      Name=email_verified,Value=true \
+  --message-action SUPPRESS \
+  --profile personal
+```
+
+Or use the helper script:
 ```bash
 chmod +x scripts/create_test_user.sh
 ./scripts/create_test_user.sh your-email@aut.ac.nz TempPass123!
 ```
 
-Or create users manually in the AWS Console:
-1. Go to **Cognito → User Pools → allergen-system-user-pool**
-2. Click **Create user**
-3. Enter email and set a temporary password
-
 ---
 
-### Step 9 — Push Frontend Code to Trigger Build
+### Step 9 — Update Cognito Callback URLs
 
-```bash
-cd ..
-git add .
-git commit -m "Initial deployment"
-git push origin main
+Cognito needs your real Amplify URL in its allowed list.
+Open `terraform/terraform.tfvars` and replace the localhost values:
+
+```hcl
+cognito_callback_urls   = ["https://main.djbq9mcy2jga8.amplifyapp.com/callback"]
+cognito_logout_urls     = ["https://main.djbq9mcy2jga8.amplifyapp.com"]
+amplify_allowed_origins = ["https://main.djbq9mcy2jga8.amplifyapp.com"]
 ```
 
-Amplify will auto-build and deploy. Watch progress at:
-**AWS Console → Amplify → allergen-system-dev → main branch**
-
-Build takes ~3–5 minutes.
+Apply the change:
+```bash
+cd terraform
+terraform apply
+```
 
 ---
 
-### Step 10 — Open Your App
+### Step 10 — Open and Test the App
 
 ```bash
-# Print your app URL
-cd terraform
+# Print your URL
 terraform output amplify_app_url
 ```
 
-Open the URL → log in with your Cognito user → upload a menu PDF!
+Open **https://main.djbq9mcy2jga8.amplifyapp.com** in a browser.
+
+**Login flow:**
+1. Enter your email and temporary password (`TempPass123!`)
+2. You will be prompted to set a permanent password — choose one with uppercase, number, and symbol
+3. You are now logged in
+
+---
+
+### Step 11 — End-to-End Test
+
+**Test 1 — Upload a menu and watch the pipeline**
+
+1. In the left panel, drag and drop any menu PDF or photo
+   - No menu? Use a phone photo of a restaurant menu, or download a sample:
+     ```bash
+     curl -o sample-menu.pdf https://www.w3.org/WAI/WCAG21/Techniques/pdf/PDF2/table-example-annotated.pdf
+     ```
+2. Watch the three progress steps tick:
+   - 📄 OCR & Text Extraction — Textract reading the file
+   - 🔬 Allergen Tagging (AI) — Claude identifying allergens
+   - 🌐 Translation (4 Languages) — Claude translating all dishes
+3. When all three show ✅, the right panel updates with your dishes
+
+**Test 2 — Language switching**
+
+1. In the top-right of the right panel, click the language selector
+2. Switch to **日本語 (Japanese)** — dish names and descriptions update instantly
+3. Try **Español**, **Deutsch**, **中文** — all translated by Bedrock
+
+**Test 3 — Diet filters**
+
+1. Click **Filters** button in the right panel toolbar
+2. Toggle **Gluten-Free** — only gluten-free dishes remain visible
+3. Toggle **Vegan** — further narrows the list
+
+**Test 4 — Allergen badges**
+
+1. Hover over the allergen icons on any dish card
+2. Each icon shows a tooltip with the allergen name (e.g. 🥛 Milk, 🌾 Gluten)
+
+**Test 5 — Check the pipeline in DynamoDB**
+
+```bash
+# See the processing job record
+aws dynamodb scan \
+  --table-name allergen-system-processing-jobs-dev \
+  --region us-east-1 \
+  --profile personal \
+  --query "Items[0]" \
+  --output json
+```
+
+You should see `status: COMPLETE` and all three steps marked `COMPLETE`.
+
+**Test 6 — Check translated dishes**
+
+```bash
+aws dynamodb scan \
+  --table-name allergen-system-menu-items-dev \
+  --region us-east-1 \
+  --profile personal \
+  --query "Items[0].{name:dishName.S, allergens:allergens.L, translations:translations.M}" \
+  --output json
+```
+
+---
+
+### Troubleshooting Failed Tests
+
+| Symptom | Check |
+|---|---|
+| Login page doesn't load | Amplify build failed — check build logs in console |
+| Login works but upload does nothing | Cognito callback URL not updated — redo Step 9 |
+| Upload starts but OCR step stays spinning | Check Lambda logs: `aws logs tail /aws/lambda/allergen-system-ocr-handler-dev --profile personal` |
+| Allergen step fails | Check Lambda logs: `/aws/lambda/allergen-system-allergen-handler-dev` |
+| No translations showing | Check Lambda logs: `/aws/lambda/allergen-system-translate-handler-dev` |
+| CORS error in browser console | Re-run `terraform apply` after updating `amplify_allowed_origins` |
 
 ---
 
@@ -486,37 +592,71 @@ After running, all resources are gone and AWS charges stop immediately.
 
 ## Troubleshooting
 
-### "AccessDeniedException" from Bedrock
-
-Model access not enabled. Follow Step 1b above.
-
 ### Amplify build fails
 
-Check build logs in AWS Console → Amplify → your app → the failed build.
-Most common cause: wrong `REACT_APP_*` environment variables.
+Check build logs: **AWS Console → Amplify → allergen-system-dev → main branch → failed build → View build logs**
+
+Most common causes:
+- Missing `REACT_APP_*` env vars → run `terraform apply` to re-sync them
+- `npm ci` fails → check `frontend/package.json` exists and is valid
+
+### Login page loads but login fails
+
+Cognito callback URL not updated. Complete Step 9 — update `terraform.tfvars` and re-apply.
+
+### Upload starts but pipeline gets stuck
+
+Check Lambda logs (replace function name as needed):
+```bash
+# OCR step stuck
+aws logs tail /aws/lambda/allergen-system-ocr-handler-dev \
+  --follow --profile personal --region us-east-1
+
+# Allergen step stuck
+aws logs tail /aws/lambda/allergen-system-allergen-handler-dev \
+  --follow --profile personal --region us-east-1
+
+# Translation step stuck
+aws logs tail /aws/lambda/allergen-system-translate-handler-dev \
+  --follow --profile personal --region us-east-1
+```
 
 ### Lambda times out
 
 Increase timeout in `terraform/modules/lambda/main.tf`:
 ```hcl
 locals {
-  lambda_timeout = 600  # 10 minutes
+  lambda_timeout = 600  # increase to 10 minutes
 }
 ```
 Then run `terraform apply`.
 
 ### "No dishes found" after upload
 
-The menu OCR text may not contain descriptions.
-Check `PROCESSING_JOBS_TABLE` in DynamoDB for the job status and error messages.
+The OCR text may not contain dish descriptions.
+Check the processing job in DynamoDB:
+```bash
+aws dynamodb scan \
+  --table-name allergen-system-processing-jobs-dev \
+  --region us-east-1 --profile personal \
+  --query "Items[*].{job:jobId.S,status:status.S,steps:steps.M}" \
+  --output json
+```
 
-### CORS errors in browser
+### CORS errors in browser console
 
-Make sure Amplify URL is added to:
-- `amplify_allowed_origins` in `terraform.tfvars`
-- `cognito_callback_urls` in `terraform.tfvars`
+Make sure your Amplify URL is in all three places in `terraform.tfvars`:
+- `cognito_callback_urls`
+- `cognito_logout_urls`
+- `amplify_allowed_origins`
 
 Then run `terraform apply`.
+
+### Bedrock AccessDeniedException
+
+Claude Sonnet 4.5 is auto-enabled in us-east-1. If you see a 403, it means
+first-time Anthropic use requires a one-time use case form. Check Lambda logs
+for the exact error — it will include a link to submit the form.
 
 ---
 
