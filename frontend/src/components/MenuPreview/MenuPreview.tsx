@@ -5,6 +5,7 @@ import MenuCard from './MenuCard';
 import DietFilterPanel from '../DietFilter/DietFilter';
 import LanguageSelector from '../LanguageSelector/LanguageSelector';
 import { getMenuItems } from '../../services/api';
+import { LanguageCode } from '../../types';
 
 interface MenuPreviewProps {
   menuId?: string;
@@ -95,7 +96,9 @@ const MenuPreview: React.FC<MenuPreviewProps> = ({ menuId, cafeId }) => {
     return items.filter((item) => {
       // Search filter
       const q = search.toLowerCase();
-      const translatedName = item.translations?.[language as any]?.name || '';
+      const translatedName = language !== 'en'
+      ? item.translations?.[language as LanguageCode]?.name || ''
+      : item.dishName;
       const matchesSearch = !q
         || item.dishName.toLowerCase().includes(q)
         || translatedName.toLowerCase().includes(q)
