@@ -1,0 +1,29 @@
+################################################################################
+# terraform.tfvars.example
+# Copy this file to terraform.tfvars and fill in your values.
+# NEVER commit terraform.tfvars to Git — it contains secrets.
+################################################################################
+
+# Project
+project_name = "allergen-system"
+environment  = "dev"
+
+# AWS Region — us-east-1 has the broadest Bedrock model availability
+aws_region   = "us-east-1"
+aws_profile  = "personal"
+
+# Networking
+vpc_cidr           = "10.0.0.0/16"
+availability_zones = ["us-east-1a", "us-east-1b"]
+
+# GitHub — replace with your forked repo
+github_repository   = ""
+github_access_token = "REPLACE_WITH_YOUR_GITHUB_TOKEN"
+
+# Cognito — update after first deploy with your Amplify URL
+cognito_callback_urls  = ["http://localhost:3000/callback"]
+cognito_logout_urls    = ["http://localhost:3000"]
+amplify_allowed_origins = ["http://localhost:3000"]
+
+# Custom domain (optional — leave empty to use amplifyapp.com URL)
+custom_domain = ""

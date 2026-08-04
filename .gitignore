@@ -1,0 +1,78 @@
+# =============================================================================
+# .gitignore — AI Allergen Compliance System
+# =============================================================================
+
+# ── Terraform — NEVER commit these ───────────────────────────────────────────
+# tfvars contains GitHub tokens, AWS profile names, real URLs
+terraform/terraform.tfvars
+terraform/*.tfvars
+
+# State files contain account IDs, resource ARNs, and all infrastructure details
+terraform/terraform.tfstate
+terraform/terraform.tfstate.backup
+terraform/*.tfstate
+terraform/*.tfstate.*
+
+# Terraform working directory
+terraform/.terraform/
+terraform/**/.terraform/
+
+# Lock file (auto-generated, causes merge conflicts in teams)
+terraform/.terraform.lock.hcl
+terraform/**/.terraform.lock.hcl
+
+# Plan files (can contain sensitive values)
+terraform/*.tfplan
+*.tfplan
+
+# Lambda build artifacts
+terraform/modules/lambda/builds/
+
+# ── AWS credentials ───────────────────────────────────────────────────────────
+.aws/
+*.pem
+*.key
+credentials
+aws-credentials.json
+
+# ── Environment / secrets ─────────────────────────────────────────────────────
+.env
+.env.*
+.env.local
+.env.production
+.env.development
+secrets.json
+secrets.yaml
+secrets.yml
+config/secrets.*
+
+# ── Node / React frontend ─────────────────────────────────────────────────────
+frontend/node_modules/
+frontend/build/
+frontend/.cache/
+node_modules/
+
+# ── Python Lambda ─────────────────────────────────────────────────────────────
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+.pytest_cache/
+
+# ── macOS ─────────────────────────────────────────────────────────────────────
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+
+# ── IDE ───────────────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
